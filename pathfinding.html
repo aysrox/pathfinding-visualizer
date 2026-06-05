@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dijkstra vs A* — pathfinding visualizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0c0d11; --panel:#101117; --line:rgba(255,255,255,.08);
+    --ink:#e7e9ee; --dim:#7d808c; --cyan:#37e0ff; --lime:#d8ff5b;
+    --green:#34d399; --pink:#fb5b86;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);min-height:100vh;
+    font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;
+    -webkit-font-smoothing:antialiased;user-select:none;
+    padding:22px clamp(14px,3vw,40px) 40px}
+  header{max-width:1000px;margin:0 auto 18px}
+  h1{font-size:clamp(19px,3.4vw,28px);font-weight:700;letter-spacing:-.01em}
+  h1 .vs{color:var(--dim);font-weight:400;margin:0 6px}
+  h1 .d{color:var(--cyan)} h1 .a{color:var(--lime)}
+  .sub{color:var(--dim);font-size:12px;margin-top:6px;line-height:1.6}
+
+  .bar{max-width:1000px;margin:0 auto 18px;display:flex;flex-wrap:wrap;
+    gap:10px;align-items:center}
+  button{font-family:inherit;font-size:12px;font-weight:500;letter-spacing:.02em;
+    color:var(--ink);background:#171922;border:1px solid var(--line);
+    padding:10px 15px;border-radius:9px;cursor:pointer;transition:.15s}
+  button:hover{border-color:rgba(255,255,255,.25);background:#1d2030}
+  button.go{color:#06121a;background:var(--cyan);border-color:var(--cyan);font-weight:700}
+  button.go:hover{filter:brightness(1.08);background:var(--cyan)}
+  .spd{display:flex;align-items:center;gap:9px;margin-left:auto;
+    color:var(--dim);font-size:11px}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:120px;height:2px;
+    background:var(--line);border-radius:2px;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;
+    border-radius:50%;background:var(--cyan);cursor:pointer;box-shadow:0 0 0 4px rgba(55,224,255,.14)}
+  input[type=range]::-moz-range-thumb{width:12px;height:12px;border:none;border-radius:50%;background:var(--cyan);cursor:pointer}
+
+  .grids{max-width:1000px;margin:0 auto;display:flex;flex-wrap:wrap;gap:18px}
+  .panel{flex:1 1 360px;min-width:280px;background:var(--panel);
+    border:1px solid var(--line);border-radius:14px;padding:14px}
+  .ptop{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:11px}
+  .pname{font-size:14px;font-weight:700}
+  .pname.d{color:var(--cyan)} .pname.a{color:var(--lime)}
+  .stat{font-size:11px;color:var(--dim)}
+  .stat b{color:var(--ink);font-weight:500}
+  .cwrap{width:100%}
+  canvas{display:block;margin:0 auto;border-radius:8px;touch-action:none;cursor:crosshair;
+    background:#090a0e}
+
+  .cmp{max-width:1000px;margin:16px auto 0;min-height:20px;font-size:13px;
+    color:var(--dim);text-align:center;line-height:1.6}
+  .cmp b{color:var(--cyan);font-weight:700}
+  .legend{max-width:1000px;margin:16px auto 0;display:flex;flex-wrap:wrap;
+    gap:14px;justify-content:center;font-size:11px;color:var(--dim)}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;
+    margin-right:6px;vertical-align:-1px}
+  .how{max-width:1000px;margin:14px auto 0;font-size:11px;color:var(--dim);
+    text-align:center;line-height:1.7}
+  .how kbd{background:#171922;border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+</style>
+</head>
+<body>
+  <header>
+    <h1><span class="d">Dijkstra</span><span class="vs">vs</span><span class="a">A*</span></h1>
+    <div class="sub">Same maze, both running at once. Watch Dijkstra <b>flood</b> in every direction while A* <b>beelines</b> toward the goal — then compare how many cells each had to explore.</div>
+  </header>
+
+  <div class="bar">
+    <button class="go" id="run">▶ Run both</button>
+    <button id="reset">↻ Clear path</button>
+    <button id="walls">Clear walls</button>
+    <button id="maze">Random maze</button>
+    <div class="spd">speed <input id="speed" type="range" min="1" max="40" step="1" value="7"></div>
+  </div>
+
+  <div class="grids">
+    <div class="panel">
+      <div class="ptop">
+        <span class="pname d">Dijkstra</span>
+        <span class="stat">explored <b id="dCount">000</b> · path <b id="dPath">00</b></span>
+      </div>
+      <div class="cwrap"><canvas id="cD"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="ptop">
+        <span class="pname a">A*</span>
+        <span class="stat">explored <b id="aCount">000</b> · path <b id="aPath">00</b></span>
+      </div>
+      <div class="cwrap"><canvas id="cA"></canvas></div>
+    </div>
+  </div>
+
+  <div class="cmp" id="cmp"></div>
+
+  <div class="legend">
+    <span><i style="background:#34d399"></i>start</span>
+    <span><i style="background:#fb5b86"></i>target</span>
+    <span><i style="background:#37e0ff"></i>explored</span>
+    <span><i style="background:#d8ff5b"></i>shortest path</span>
+    <span><i style="background:#e3e6ea"></i>wall</span>
+  </div>
+  <div class="how">
+    Drag on either grid to draw walls · drag the <b style="color:#34d399">green</b> or
+    <b style="color:#fb5b86">pink</b> dot to move start/target · drag over a wall to erase.
+    Press <kbd>R</kbd> to run.
+  </div>
+
+<script>
+const COLS = 26, ROWS = 26;
+const N = ROWS * COLS;
+const idx = (r,c) => r*COLS + c;
+
+let grid  = new Uint8Array(N);          // 0 empty, 1 wall (shared maze)
+let start = { r: 13, c: 5 };
+let end   = { r: 13, c: 20 };
+
+// colors
+const WALL='#e3e6ea', VIS_BASE='#123a4d', VIS_HEAD='#37e0ff',
+      PATH='#d8ff5b', START='#34d399', END='#fb5b86';
+
+// ---------- min-heap ----------
+class MinHeap{
+  constructor(){ this.a=[]; }
+  get size(){ return this.a.length; }
+  push(x){ const a=this.a; a.push(x); let i=a.length-1;
+    while(i>0){ const p=(i-1)>>1; if(a[p].key<=a[i].key) break;
+      [a[p],a[i]]=[a[i],a[p]]; i=p; } }
+  pop(){ const a=this.a, top=a[0], last=a.pop();
+    if(a.length){ a[0]=last; let i=0, n=a.length;
+      for(;;){ let l=2*i+1, r=2*i+2, s=i;
+        if(l<n&&a[l].key<a[s].key) s=l;
+        if(r<n&&a[r].key<a[s].key) s=r;
+        if(s===i) break; [a[s],a[i]]=[a[i],a[s]]; i=s; } }
+    return top; }
+}
+
+// ---------- search (Dijkstra when useH=false, A* when true) ----------
+function search(useH){
+  const dist = new Float64Array(N).fill(Infinity);
+  const prev = new Int32Array(N).fill(-1);
+  const seen = new Uint8Array(N);
+  const order = [];
+  const h = (r,c) => Math.abs(r-end.r) + Math.abs(c-end.c);
+  const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+  const heap = new MinHeap();
+  const si = idx(start.r,start.c);
+  dist[si] = 0;
+  heap.push({ key: useH ? h(start.r,start.c) : 0, r:start.r, c:start.c });
+
+  while(heap.size){
+    const cur = heap.pop();
+    const ci = idx(cur.r,cur.c);
+    if(seen[ci]) continue;
+    seen[ci] = 1;
+    order.push(ci);
+    if(cur.r===end.r && cur.c===end.c) break;
+    for(const [dr,dc] of dirs){
+      const nr=cur.r+dr, nc=cur.c+dc;
+      if(nr<0||nc<0||nr>=ROWS||nc>=COLS) continue;
+      const ni = idx(nr,nc);
+      if(grid[ni]===1 || seen[ni]) continue;
+      const nd = dist[ci] + 1;
+      if(nd < dist[ni]){
+        dist[ni] = nd; prev[ni] = ci;
+        heap.push({ key: useH ? nd + h(nr,nc) : nd, r:nr, c:nc });
+      }
+    }
+  }
+  const ei = idx(end.r,end.c);
+  const path = [];
+  if(seen[ei]){ let c=ei; while(c!==-1){ path.push(c); c=prev[c]; } path.reverse(); }
+  return { order, path };
+}
+
+// ---------- panels ----------
+function makePanel(canvasId, useH, countId, pathId){
+  const canvas = document.getElementById(canvasId);
+  return {
+    canvas, ctx: canvas.getContext('2d'), useH, cell: 16,
+    order: [], path: [], visitIndex: new Int32Array(N).fill(-1),
+    vi: 0, pi: 0, phase: 'idle',
+    countEl: document.getElementById(countId),
+    pathEl:  document.getElementById(pathId),
+  };
+}
+const panels = [
+  makePanel('cD', false, 'dCount', 'dPath'),
+  makePanel('cA', true,  'aCount', 'aPath'),
+];
+
+function sizeCanvas(p){
+  const avail = p.canvas.parentElement.clientWidth;
+  const cell = Math.max(6, Math.floor(avail / COLS));
+  p.cell = cell;
+  const w = COLS*cell, h = ROWS*cell;
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  p.canvas.width = w*dpr; p.canvas.height = h*dpr;
+  p.canvas.style.width = w+'px'; p.canvas.style.height = h+'px';
+  p.ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function sizeAll(){ panels.forEach(sizeCanvas); }
+window.addEventListener('resize', sizeAll);
+
+// ---------- color helper ----------
+function lerpColor(a,b,t){
+  const ah=parseInt(a.slice(1),16), bh=parseInt(b.slice(1),16);
+  const ar=ah>>16, ag=(ah>>8)&255, ab=ah&255;
+  const br=bh>>16, bg=(bh>>8)&255, bb=bh&255;
+  const r=Math.round(ar+(br-ar)*t), g=Math.round(ag+(bg-ag)*t), bl=Math.round(ab+(bb-ab)*t);
+  return 'rgb('+r+','+g+','+bl+')';
+}
+
+// ---------- draw ----------
+function marker(ctx, cellPos, cell, color){
+  const x = cellPos.c*cell + cell/2, y = cellPos.r*cell + cell/2;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, Math.max(3, cell*0.34), 0, Math.PI*2);
+  ctx.fill();
+}
+function drawPanel(p){
+  const ctx=p.ctx, cell=p.cell;
+  ctx.clearRect(0,0,COLS*cell,ROWS*cell);
+  // cells
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+    const i=idx(r,c), x=c*cell, y=r*cell;
+    if(grid[i]===1){ ctx.fillStyle=WALL; ctx.fillRect(x,y,cell,cell); continue; }
+    const k=p.visitIndex[i];
+    if(k>=0 && k<p.vi){
+      const t=Math.min((p.vi-k)/22, 1);          // recent = bright wavefront
+      ctx.fillStyle=lerpColor(VIS_HEAD, VIS_BASE, t);
+      ctx.fillRect(x,y,cell,cell);
+    }
+  }
+  // path
+  if(p.pi>0){
+    ctx.fillStyle=PATH;
+    for(let k=0;k<p.pi && k<p.path.length;k++){
+      const i=p.path[k]; ctx.fillRect((i%COLS)*cell, ((i/COLS)|0)*cell, cell, cell);
+    }
+  }
+  // grid lines
+  ctx.strokeStyle='rgba(255,255,255,0.045)'; ctx.lineWidth=1; ctx.beginPath();
+  for(let c=0;c<=COLS;c++){ ctx.moveTo(c*cell+0.5,0); ctx.lineTo(c*cell+0.5,ROWS*cell); }
+  for(let r=0;r<=ROWS;r++){ ctx.moveTo(0,r*cell+0.5); ctx.lineTo(COLS*cell,r*cell+0.5); }
+  ctx.stroke();
+  // markers on top
+  marker(ctx, start, cell, START);
+  marker(ctx, end,   cell, END);
+}
+
+function updateCounts(p){
+  p.countEl.textContent = String(Math.min(p.vi, p.order.length)).padStart(3,'0');
+  const pl = p.phase==='done' ? Math.max(0, p.path.length-1)
+                              : (p.pi>0 ? p.pi-1 : 0);
+  p.pathEl.textContent = String(pl).padStart(2,'0');
+}
+
+// ---------- run / reset ----------
+const cmp = document.getElementById('cmp');
+let running = false;
+
+function resetPath(){
+  for(const p of panels){
+    p.order=[]; p.path=[]; p.visitIndex=new Int32Array(N).fill(-1);
+    p.vi=0; p.pi=0; p.phase='idle';
+  }
+  cmp.textContent=''; running=false;
+}
+function run(){
+  for(const p of panels){
+    const res = search(p.useH);
+    p.order=res.order; p.path=res.path;
+    p.visitIndex=new Int32Array(N).fill(-1);
+    res.order.forEach((ci,k)=> p.visitIndex[ci]=k);
+    p.vi=0; p.pi=0; p.phase='visiting';
+  }
+  cmp.textContent='';
+  running=true;
+}
+function finish(){
+  const d=panels[0].order.length, a=panels[1].order.length;
+  const dp=panels[0].path.length, ap=panels[1].path.length;
+  if(dp===0 || ap===0){
+    cmp.textContent='No path to the target — both algorithms flood-filled every reachable cell.';
+    return;
+  }
+  const pct = d>0 ? Math.round((d-a)/d*100) : 0;
+  cmp.innerHTML = 'Both found the same shortest path ('+(dp-1)+' steps). '
+    + 'Dijkstra explored <b>'+d+'</b> cells; A* explored <b>'+a+'</b> — '
+    + '<b>'+pct+'% fewer</b>. Same answer, far less work.';
+}
+
+// ---------- main loop ----------
+function loop(){
+  if(running){
+    const steps = +speedEl.value;
+    for(const p of panels){
+      if(p.phase==='visiting'){
+        p.vi = Math.min(p.vi+steps, p.order.length);
+        if(p.vi>=p.order.length) p.phase = p.path.length ? 'pathing' : 'done';
+      } else if(p.phase==='pathing'){
+        p.pi = Math.min(p.pi + Math.max(1, Math.round(steps/2)), p.path.length);
+        if(p.pi>=p.path.length) p.phase='done';
+      }
+    }
+    if(panels.every(p=>p.phase==='done')){ running=false; finish(); }
+  }
+  for(const p of panels){ updateCounts(p); drawPanel(p); }
+  requestAnimationFrame(loop);
+}
+
+// ---------- drawing interaction ----------
+const drag = { on:false, action:null, val:1, canvas:null };
+function cellFrom(e, canvas){
+  const r0 = canvas.getBoundingClientRect();
+  const c = Math.floor((e.clientX-r0.left)/r0.width*COLS);
+  const r = Math.floor((e.clientY-r0.top)/r0.height*ROWS);
+  return { r, c, ok: r>=0 && c>=0 && r<ROWS && c<COLS };
+}
+function setWall(r,c,val){
+  if((r===start.r&&c===start.c)||(r===end.r&&c===end.c)) return;
+  grid[idx(r,c)] = val;
+}
+function onDown(e, canvas){
+  const {r,c,ok} = cellFrom(e, canvas); if(!ok) return;
+  resetPath();
+  if(r===start.r && c===start.c) drag.action='start';
+  else if(r===end.r && c===end.c) drag.action='end';
+  else { drag.action='wall'; drag.val = grid[idx(r,c)]===1 ? 0 : 1; setWall(r,c,drag.val); }
+  drag.on=true; drag.canvas=canvas;
+}
+function onMove(e){
+  if(!drag.on) return;
+  const {r,c,ok} = cellFrom(e, drag.canvas); if(!ok) return;
+  if(drag.action==='wall') setWall(r,c,drag.val);
+  else if(drag.action==='start'){
+    if(grid[idx(r,c)]!==1 && !(r===end.r&&c===end.c)) start={r,c};
+  } else if(drag.action==='end'){
+    if(grid[idx(r,c)]!==1 && !(r===start.r&&c===start.c)) end={r,c};
+  }
+}
+panels.forEach(p=> p.canvas.addEventListener('pointerdown', e=>onDown(e, p.canvas)));
+window.addEventListener('pointermove', onMove);
+window.addEventListener('pointerup', ()=> drag.on=false);
+
+// ---------- controls ----------
+const speedEl = document.getElementById('speed');
+document.getElementById('run').addEventListener('click', run);
+document.getElementById('reset').addEventListener('click', resetPath);
+document.getElementById('walls').addEventListener('click', ()=>{ grid=new Uint8Array(N); resetPath(); });
+document.getElementById('maze').addEventListener('click', ()=>{
+  grid = new Uint8Array(N);
+  for(let i=0;i<N;i++) if(Math.random()<0.28) grid[i]=1;
+  setWall(start.r,start.c,0); setWall(end.r,end.c,0);
+  // clear a little breathing room around start/end
+  for(const p of [start,end]) for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++){
+    const r=p.r+dr,c=p.c+dc; if(r>=0&&c>=0&&r<ROWS&&c<COLS) grid[idx(r,c)]=0;
+  }
+  resetPath();
+});
+window.addEventListener('keydown', e=>{ if(e.key.toLowerCase()==='r') run(); });
+
+// ---------- boot ----------
+sizeAll();
+requestAnimationFrame(loop);
+setTimeout(run, 450);   // auto-run once so the contrast is the first thing you see
+</script>
+</body>
+</html>
